@@ -51,6 +51,7 @@ jobs:
           cargo +stable install --git https://github.com/tiann/cargo-xdk
           export RUSTUP_TOOLCHAIN=1.67.1
           (cd app/rs && sh build_rs.sh --release)
+          sed -i 's#com.hzy:libp7zip:1.7.0#com.github.hzy3774:AndroidP7zip:v1.7.2#' app/build.gradle
           chmod +x gradlew
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
