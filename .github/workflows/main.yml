@@ -1,0 +1,60 @@
+name: Build HAMZA DEV OS
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: twoyi/twoyi
+          ref: 0.5.4
+      - name: Rename app
+        run: |
+          cat > rename.py <<'PY'
+          import re, glob, pathlib
+          for f in glob.glob('app/src/main/res/values*/strings.xml'):
+              p = pathlib.Path(f); s = p.read_text(encoding='utf-8')
+              s = re.sub(r'(name="app_name">)[^<]*', r'\1HAMZA DEV OS', s)
+              s = re.sub(r'(name="booting_tips">)[^<]*', r'\1HAMZA DEV OS - Based on Twoyi', s)
+              p.write_text(s, encoding='utf-8')
+          p = pathlib.Path('app/src/main/java/io/twoyi/ui/AboutActivity.java')
+          s = p.read_text(encoding='utf-8')
+          s = s.replace('mPage.setDescription(getResources().getString(R.string.app_name));',
+              'mPage.setDescription("HAMZA DEV OS\\nيعتمد على Twoyi (MPL 2.0)\\nhttps://github.com/twoyi/twoyi");')
+          p.write_text(s, encoding='utf-8')
+          # stop sending analytics to the original author's account
+          p = pathlib.Path('app/src/main/java/io/twoyi/TwoyiApplication.java')
+          s = p.read_text(encoding='utf-8')
+          s = re.sub(r'\s*AppCenter\.start\(.*?AppCenter\.setEnabled\(false\);\s*\}', '', s, flags=re.S)
+          p.write_text(s, encoding='utf-8')
+          PY
+          python3 rename.py && rm rename.py
+      - name: Get internal Android system
+        run: |
+          curl -fL -o official.apk https://github.com/twoyi/twoyi/releases/download/0.5.4/twoyi_0.5.4-03211927-release.apk
+          mkdir -p app/src/main/assets
+          unzip -p official.apk assets/rootfs.7z > app/src/main/assets/rootfs.7z
+          rm official.apk
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+      - name: Build
+        run: |
+          SDK=$ANDROID_HOME
+          yes | $SDK/cmdline-tools/latest/bin/sdkmanager "ndk;22.1.7171670" "build-tools;30.0.3" "platforms;android-31" >/dev/null || true
+          export ANDROID_NDK_HOME=$SDK/ndk/22.1.7171670
+          rustup toolchain install stable 1.67.1
+          rustup target add aarch64-linux-android --toolchain 1.67.1
+          cargo +stable install --git https://github.com/tiann/cargo-xdk
+          export RUSTUP_TOOLCHAIN=1.67.1
+          (cd app/rs && sh build_rs.sh --release)
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HAMZA-DEV-OS-apk
+          path: app/build/outputs/apk/debug/*.apk
+          
